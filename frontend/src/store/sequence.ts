@@ -10,6 +10,36 @@ import {
   MOCK_SEQUENCES
 } from '../utils/alignment';
 
+export interface SequenceValidationResult {
+  rawLength: number;
+  validLength: number;
+  invalidCount: number;
+  invalidChars: Set<string>;
+  cleanedData: string;
+  isValid: boolean;
+}
+
+function validateSequence(data: string): SequenceValidationResult {
+  const upperData = data.toUpperCase();
+  const cleaned = upperData.replace(/[^ACGT]/g, '');
+  const invalidChars = new Set<string>();
+  
+  for (const char of upperData) {
+    if (char !== 'A' && char !== 'C' && char !== 'G' && char !== 'T') {
+      invalidChars.add(char);
+    }
+  }
+  
+  return {
+    rawLength: data.length,
+    validLength: cleaned.length,
+    invalidCount: data.length - cleaned.length,
+    invalidChars,
+    cleanedData: cleaned,
+    isValid: invalidChars.size === 0 && data.length > 0
+  };
+}
+
 export const useSequenceStore = defineStore('sequence', () => {
   const sequences = ref<Sequence[]>([]);
   const alignmentResult = ref<AlignmentResult | null>(null);
@@ -94,6 +124,7 @@ export const useSequenceStore = defineStore('sequence', () => {
     runAlignment,
     loadMockSequences,
     buildTree,
-    analyzeGC
+    analyzeGC,
+    validateSequence
   };
 });

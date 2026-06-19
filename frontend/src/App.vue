@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useSequenceStore } from './store/sequence';
 import AlignmentView from './components/AlignmentView.vue';
 import PhyloTree from './components/PhyloTree.vue';
@@ -11,6 +11,15 @@ const gcWindowSize = ref(50);
 const newSeqName = ref('');
 const newSeqData = ref('');
 const isBuildingTree = ref(false);
+const autoClean = ref(true);
+
+const seqValidation = computed(() => {
+  return store.validateSequence(newSeqData.value);
+});
+
+const canAddSequence = computed(() => {
+  return newSeqName.value.trim() !== '' && seqValidation.value.validLength > 0;
+});
 
 onMounted(() => {
   store.loadMockSequences();
@@ -46,11 +55,16 @@ function handleBuildTree() {
 }
 
 function handleAddSequence() {
-  if (!newSeqName.value.trim() || !newSeqData.value.trim()) return;
+  if (!canAddSequence.value) return;
   const id = 'custom-' + Date.now();
-  store.addSequence(id, newSeqName.value.trim(), newSeqData.value.trim());
+  const dataToAdd = autoClean.value ? seqValidation.value.cleanedData : newSeqData.value.trim();
+  store.addSequence(id, newSeqName.value.trim(), dataToAdd);
   newSeqName.value = '';
   newSeqData.value = '';
+}
+
+function handleCleanSequence() {
+  newSeqData.value = seqValidation.value.cleanedData;
 }
 
 function handleLoadMock() {
@@ -90,25 +104,101 @@ function handleLoadMock() {
         </div>
 
         <!-- Add sequence form -->
-        <div class="px-4 py-2 bg-gray-850 border-b border-gray-700 flex items-center gap-2" style="background-color: #1a2234;">
-          <input
-            v-model="newSeqName"
-            type="text"
-            placeholder="序列名称"
-            class="px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-gray-100 text-sm placeholder-gray-500 focus:outline-none focus:border-emerald-500 w-48"
-          />
-          <input
-            v-model="newSeqData"
-            type="text"
-            placeholder="序列数据 (ACGT...)"
-            class="flex-1 px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-gray-100 text-sm placeholder-gray-500 focus:outline-none focus:border-emerald-500 font-mono"
-          />
-          <button
-            @click="handleAddSequence"
-            class="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 text-gray-200 text-sm rounded transition-colors border border-gray-600"
-          >
-            添加
-          </button>
+        <div class="px-4 py-3 bg-gray-850 border-b border-gray-700 space-y-2" style="background-color: #1a2234;">
+          <div class="flex items-center gap-2">
+            <input
+              v-model="newSeqName"
+              type="text"
+              placeholder="序列名称"
+              class="px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-gray-100 text-sm placeholder-gray-500 focus:outline-none focus:border-emerald-500 w-48"
+            />
+            <input
+              v-model="newSeqData"
+              type="text"
+              placeholder="序列数据 (ACGT...)"
+              :class="[
+                'flex-1 px-3 py-1.5 bg-gray-900 border rounded text-gray-100 text-sm placeholder-gray-500 focus:outline-none font-mono transition-colors',
+                newSeqData.length === 0
+                  ? 'border-gray-600 focus:border-emerald-500'
+                  : seqValidation.isValid
+                    ? 'border-emerald-500/50 focus:border-emerald-500'
+                    : 'border-amber-500/50 focus:border-amber-500'
+              ]"
+            />
+            <button
+              v-if="seqValidation.invalidCount > 0"
+              @click="handleCleanSequence"
+              class="px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600/30 text-amber-400 text-sm rounded transition-colors border border-amber-500/30"
+              title="清除无效字符"
+            >
+              清洗
+            </button>
+            <button
+              @click="handleAddSequence"
+              :disabled="!canAddSequence"
+              :class="[
+                'px-3 py-1.5 text-sm rounded transition-colors border',
+                canAddSequence
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
+                  : 'bg-gray-700 text-gray-500 border-gray-600 cursor-not-allowed'
+              ]"
+            >
+              添加
+            </button>
+          </div>
+          
+          <!-- Validation feedback -->
+          <div class="flex items-center justify-between text-xs">
+            <div class="flex items-center gap-3">
+              <span
+                :class="[
+                  'flex items-center gap-1',
+                  newSeqData.length === 0 ? 'text-gray-500' : seqValidation.isValid ? 'text-emerald-400' : 'text-amber-400'
+                ]"
+              >
+                <svg v-if="newSeqData.length === 0" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <svg v-else-if="seqValidation.isValid" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                <span v-if="newSeqData.length === 0">请输入序列数据</span>
+                <span v-else-if="seqValidation.isValid">格式正确</span>
+                <span v-else>含 {{ seqValidation.invalidCount }} 个无效字符</span>
+              </span>
+              
+              <span v-if="seqValidation.invalidCount > 0" class="text-gray-400">
+                无效字符: 
+                <span class="text-amber-400 font-mono">
+                  {{ [...seqValidation.invalidChars].filter(c => c.trim() !== '').map(c => `'${c}'`).join(', ') || '空格/换行' }}
+                </span>
+              </span>
+            </div>
+            
+            <div class="flex items-center gap-3">
+              <span class="text-gray-400">
+                长度: 
+                <span :class="seqValidation.validLength > 0 ? 'text-cyan-400 font-medium' : 'text-gray-500'">
+                  {{ seqValidation.validLength }} bp
+                </span>
+                <span v-if="seqValidation.invalidCount > 0" class="text-gray-500">
+                  / {{ seqValidation.rawLength }}
+                </span>
+              </span>
+              
+              <label class="flex items-center gap-1.5 text-gray-400 cursor-pointer hover:text-gray-300 transition-colors">
+                <input
+                  type="checkbox"
+                  v-model="autoClean"
+                  class="accent-emerald-500 w-3.5 h-3.5"
+                />
+                <span>自动清洗</span>
+              </label>
+            </div>
+          </div>
         </div>
 
         <!-- Sequence table -->
